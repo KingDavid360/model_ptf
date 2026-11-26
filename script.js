@@ -12,18 +12,36 @@ const thumbs = document.getElementById('thumbs');
 const closeBtn = document.getElementById('closeBtn');
 
 let cur = 0;
+let animating = false;
 
 function go(to) {
-  if (to < 0 || to >= pages.length || to === cur) return;
-  const direction = to > cur ? 1 : -1;
-  pages[cur].classList.remove('current');
-  pages[cur].classList.add(direction > 0 ? 'flip-out' : 'flip-in');
-  if (cur > 0 && cur < pages.length - 1) pages[cur - direction]?.classList.toggle('under');
+  if (to < 0 || to >= pages.length || to === cur || animating) return;
+  const forward = to > cur;
+  const leaving = pages[cur];
+  const entering = pages[to];
+  animating = true;
+
+  // defensively clear any stray state from a previous (e.g. non-adjacent) jump
+  pages.forEach(p => {
+    if (p !== leaving && p !== entering) p.classList.remove('current', 'under', 'flip-in', 'flip-out');
+  });
+
+  entering.classList.add('current');
+  if (forward) {
+    leaving.classList.remove('current');
+    leaving.classList.add('flip-out');
+  } else {
+    entering.classList.add('flip-in');
+  }
+
   cur = to;
-  if (cur > 0 && cur < pages.length - 1) pages[cur - direction]?.classList.add('under');
-  pages[cur].classList.remove('flip-in', 'flip-out');
-  pages[cur].classList.add('current');
-  setTimeout(render, SPEED);
+  render();
+
+  setTimeout(() => {
+    leaving.classList.remove('flip-out', 'flip-in', 'current', 'under');
+    entering.classList.remove('flip-in');
+    animating = false;
+  }, SPEED);
 }
 
 function render() {
@@ -69,7 +87,14 @@ prev.addEventListener('click', () => go(cur - 1));
 next.addEventListener('click', () => go(cur + 1));
 gridBtn.addEventListener('click', () => { overlay.hidden = false; setupThumbs(); });
 closeBtn.addEventListener('click', () => overlay.hidden = true);
-fsBtn.addEventListener('click', () => document.documentElement.requestFullscreen());
+fsBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else document.documentElement.requestFullscreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
+  fsBtn.title = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+});
 
 document.addEventListener('keydown', e => {
   if (overlay.hidden === false && e.key !== 'Escape') return;
