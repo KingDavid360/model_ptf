@@ -1,161 +1,105 @@
-(function () {
-  const book = document.getElementById('book');
-  const pages = Array.from(book.querySelectorAll('.page'));
-  const photos = pages.filter(function (p) { return p.classList.contains('photo'); });
-  const last = pages.length - 1;
-  const counter = document.getElementById('counter');
-  const bar = document.getElementById('bar');
-  const prevBtn = document.querySelector('[data-action="prev"]');
-  const nextBtn = document.querySelector('.controls [data-action="next"]');
-  const overlay = document.getElementById('overlay');
-  const thumbs = document.getElementById('thumbs');
-  const fsBtn = document.getElementById('fsBtn');
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const SPEED = reduce ? 20 : 800;
+const SPEED = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--speed'));
+const pages = [...document.querySelectorAll('.page')];
+const book = document.getElementById('book');
+const bar = document.getElementById('bar');
+const counter = document.getElementById('counter');
+const prev = document.querySelector('[data-action="prev"]');
+const next = document.querySelector('[data-action="next"]');
+const gridBtn = document.getElementById('gridBtn');
+const fsBtn = document.getElementById('fsBtn');
+const overlay = document.getElementById('overlay');
+const thumbs = document.getElementById('thumbs');
+const closeBtn = document.getElementById('closeBtn');
 
-  let cur = 0;
-  let busy = false;
+let cur = 0;
 
-  function label(i) {
-    const p = pages[i];
-    return p.classList.contains('photo') ? (photos.indexOf(p) + 1) + ' / ' + photos.length : p.dataset.label;
-  }
+function go(to) {
+  if (to < 0 || to >= pages.length || to === cur) return;
+  const direction = to > cur ? 1 : -1;
+  pages[cur].classList.remove('current');
+  pages[cur].classList.add(direction > 0 ? 'flip-out' : 'flip-in');
+  if (cur > 0 && cur < pages.length - 1) pages[cur - direction]?.classList.toggle('under');
+  cur = to;
+  if (cur > 0 && cur < pages.length - 1) pages[cur - direction]?.classList.add('under');
+  pages[cur].classList.remove('flip-in', 'flip-out');
+  pages[cur].classList.add('current');
+  setTimeout(render, SPEED);
+}
 
-  // make sure the pages around the current one are loaded
-  function warm(i) {
-    for (let k = i - 1; k <= i + 2; k++) {
-      const img = pages[k] && pages[k].querySelector('img');
-      if (img) img.loading = 'eager';
+function render() {
+  const label = pages[cur].dataset.label;
+  counter.textContent = label || `${cur} / ${pages.length - 2}`;
+  prev.disabled = cur === 0;
+  next.disabled = cur === pages.length - 1;
+  bar.style.width = (cur / (pages.length - 1)) * 100 + '%';
+  history.replaceState(null, '', '#' + cur);
+  preload();
+}
+
+function preload() {
+  [cur - 1, cur + 1].forEach(i => {
+    if (i >= 0 && i < pages.length) {
+      const img = pages[i].querySelector('img');
+      if (img && img.loading === 'lazy') img.loading = 'eager';
     }
-  }
+  });
+}
 
-  function render() {
-    counter.textContent = label(cur);
-    prevBtn.disabled = cur === 0;
-    nextBtn.disabled = cur === last;
-    bar.style.width = (cur / last * 100) + '%';
-    try { history.replaceState(null, '', '#' + cur); } catch (e) {}
-    warm(cur);
-  }
-
-  function go(to) {
-    to = Math.max(0, Math.min(last, to));
-    if (busy || to === cur) return;
-    busy = true;
-    const out = pages[cur];
-    const inc = pages[to];
-
-    if (to > cur) {
-      // current page lifts and turns away, revealing the next one underneath
-      inc.classList.add('under');
-      out.classList.add('flip-out');
-      setTimeout(function () {
-        out.classList.remove('current', 'flip-out');
-        inc.classList.remove('under');
-        inc.classList.add('current');
-        busy = false;
-      }, SPEED);
-    } else {
-      // previous page swings back over the current one
-      out.classList.remove('current');
-      out.classList.add('under');
-      inc.classList.add('flip-in');
-      setTimeout(function () {
-        inc.classList.remove('flip-in');
-        inc.classList.add('current');
-        out.classList.remove('under');
-        busy = false;
-      }, SPEED);
+function setupThumbs() {
+  thumbs.innerHTML = '';
+  pages.forEach((p, i) => {
+    const img = p.querySelector('img');
+    const thumb = document.createElement('button');
+    thumb.className = 'thumb';
+    thumb.type = 'button';
+    thumb.setAttribute('aria-label', `Page ${i}`);
+    if (i === cur) thumb.setAttribute('aria-current', 'true');
+    if (img) {
+      const thumbImg = document.createElement('img');
+      thumbImg.src = img.src.replace('/images/', '/images/thumbs/');
+      thumbImg.alt = img.alt;
+      thumb.appendChild(thumbImg);
     }
-    cur = to;
-    render();
+    thumb.addEventListener('click', () => { go(i); overlay.hidden = true; });
+    thumbs.appendChild(thumb);
+  });
+}
+
+prev.addEventListener('click', () => go(cur - 1));
+next.addEventListener('click', () => go(cur + 1));
+gridBtn.addEventListener('click', () => { overlay.hidden = false; setupThumbs(); });
+closeBtn.addEventListener('click', () => overlay.hidden = true);
+fsBtn.addEventListener('click', () => document.documentElement.requestFullscreen());
+
+document.addEventListener('keydown', e => {
+  if (overlay.hidden === false && e.key !== 'Escape') return;
+  if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(cur - 1);
+  else if (e.key === 'ArrowRight' || e.key === 'PageDown') go(cur + 1);
+  else if (e.key === ' ') go(cur + 1);
+  else if (e.key === 'Home') go(0);
+  else if (e.key === 'End') go(pages.length - 1);
+  else if (e.key === 'Escape') overlay.hidden = true;
+});
+
+document.addEventListener('click', e => {
+  if (e.target === book) {
+    const rect = book.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    if (x < rect.width / 2) go(cur - 1);
+    else go(cur + 1);
   }
+});
 
-  // ---- buttons (prev / next / first) ----
-  document.addEventListener('click', function (e) {
-    const btn = e.target.closest('[data-action]');
-    if (!btn) return;
-    const a = btn.dataset.action;
-    go(a === 'next' ? cur + 1 : a === 'prev' ? cur - 1 : 0);
-  });
+let touchStart = 0;
+book.addEventListener('touchstart', e => touchStart = e.touches[0].clientX);
+book.addEventListener('touchend', e => {
+  const delta = e.changedTouches[0].clientX - touchStart;
+  if (Math.abs(delta) > 50) go(cur + (delta > 0 ? -1 : 1));
+});
 
-  // ---- click the left/right half of the page to turn ----
-  book.addEventListener('click', function (e) {
-    if (e.target.closest('a, button')) return;
-    const r = book.getBoundingClientRect();
-    go(cur + (e.clientX - r.left < r.width / 2 ? -1 : 1));
-  });
+window.addEventListener('hashchange', () => {
+  const page = parseInt(location.hash.slice(1));
+  if (!isNaN(page) && page !== cur) go(page);
+});
 
-  // ---- keyboard ----
-  document.addEventListener('keydown', function (e) {
-    if (!overlay.hidden) {
-      if (e.key === 'Escape') closeGrid();
-      return;
-    }
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); go(cur + 1); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(cur - 1); }
-    else if (e.key === 'Home') go(0);
-    else if (e.key === 'End') go(last);
-  });
-
-  // ---- swipe ----
-  let sx = null, sy = null;
-  book.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-  book.addEventListener('touchend', function (e) {
-    if (sx === null) return;
-    const dx = e.changedTouches[0].clientX - sx;
-    const dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1));
-    sx = sy = null;
-  });
-
-  // ---- all-pages overlay ----
-  photos.forEach(function (p, k) {
-    const n = String(k + 1).padStart(2, '0');
-    const b = document.createElement('button');
-    b.className = 'thumb';
-    b.type = 'button';
-    b.innerHTML = '<img src="images/thumbs/' + n + '.jpg" alt="" loading="lazy"><span>' + n + '</span>';
-    b.addEventListener('click', function () { closeGrid(); go(pages.indexOf(p)); });
-    thumbs.appendChild(b);
-  });
-
-  function openGrid() {
-    Array.from(thumbs.children).forEach(function (b, k) {
-      b.setAttribute('aria-current', pages.indexOf(photos[k]) === cur ? 'true' : 'false');
-    });
-    overlay.hidden = false;
-    document.getElementById('closeBtn').focus();
-  }
-  function closeGrid() {
-    overlay.hidden = true;
-    document.getElementById('gridBtn').focus();
-  }
-  document.getElementById('gridBtn').addEventListener('click', openGrid);
-  document.getElementById('closeBtn').addEventListener('click', closeGrid);
-
-  // ---- full screen ----
-  if (!document.documentElement.requestFullscreen) {
-    fsBtn.hidden = true;
-  } else {
-    fsBtn.addEventListener('click', function () {
-      if (document.fullscreenElement) document.exitFullscreen();
-      else document.documentElement.requestFullscreen();
-    });
-  }
-
-  // ---- open at #page from the address bar ----
-  const start = parseInt(location.hash.slice(1), 10);
-  if (start > 0 && start <= last) {
-    pages[0].classList.remove('current');
-    pages[start].classList.add('current');
-    cur = start;
-  }
-  render();
-
-  // follow #page changes typed into the address bar
-  window.addEventListener('hashchange', function () {
-    const n = parseInt(location.hash.slice(1), 10);
-    if (!isNaN(n)) go(n);
-  });
-})();
+render();
