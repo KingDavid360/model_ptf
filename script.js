@@ -3,8 +3,8 @@ const pages = [...document.querySelectorAll('.page')];
 const book = document.getElementById('book');
 const bar = document.getElementById('bar');
 const counter = document.getElementById('counter');
-const prev = document.querySelector('[data-action="prev"]');
-const next = document.querySelector('[data-action="next"]');
+const prev = document.querySelector('.controls [data-action="prev"]');
+const next = document.querySelector('.controls [data-action="next"]');
 const gridBtn = document.getElementById('gridBtn');
 const fsBtn = document.getElementById('fsBtn');
 const overlay = document.getElementById('overlay');
@@ -83,8 +83,9 @@ function setupThumbs() {
   });
 }
 
-prev.addEventListener('click', () => go(cur - 1));
-next.addEventListener('click', () => go(cur + 1));
+document.querySelectorAll('[data-action="next"]').forEach(b => b.addEventListener('click', () => go(cur + 1)));
+document.querySelectorAll('[data-action="prev"]').forEach(b => b.addEventListener('click', () => go(cur - 1)));
+document.querySelectorAll('[data-action="first"]').forEach(b => b.addEventListener('click', () => go(0)));
 gridBtn.addEventListener('click', () => { overlay.hidden = false; setupThumbs(); });
 closeBtn.addEventListener('click', () => overlay.hidden = true);
 fsBtn.addEventListener('click', () => {
